@@ -1,4 +1,6 @@
-main(){
-    printf("test1");
+#include <stdio.h>
+
+int main(void) {
+    printf("test1\n");
     return 0;
 }

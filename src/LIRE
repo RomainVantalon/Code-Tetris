@@ -1,0 +1,16 @@
+Il faut simplement recompiler : main.exe n'est pas mis à jour tout seul, il faut relancer gcc à chaque modification de main.c.
+
+Enregistre ton fichier avec Ctrl + S.
+Dans le terminal (dans le dossier src), recompile :
+gcc main.c -o main.exe -lmingw32 -lSDL2main -lSDL2
+Lance la nouvelle version :
+.\main.exe
+
+Gcc écrase l'ancien main.exe par le nouveau. Si la compilation affiche une erreur, le main.exe n'est pas mis à jour et l'ancienne version reste en place.
+
+Astuces pour aller plus vite
+
+Appuie sur la flèche du haut ↑ dans le terminal pour rappeler la dernière commande, puis sur Entrée.
+Tu peux tout enchaîner en une ligne : le .\main.exe ne se lancera que si la compilation a réussi.
+gcc main.c -o main.exe -lmingw32 -lSDL2main -lSDL2; if ($?) { .\main.exe }
+Si le programme est déjà en train de tourner (fenêtre ouverte), ferme-le avant de recompiler, sinon Windows refuse d'écraser main.exe (erreur « Permission denied »).
