@@ -1,6 +1,8 @@
 Il faut simplement recompiler : main.exe n'est pas mis à jour tout seul, il faut relancer gcc à chaque modification de main.c.
 
 Enregistre ton fichier avec Ctrl + S.
+Pense à te placer dans src avec :
+cd src
 Dans le terminal (dans le dossier src), recompile :
 gcc main.c -o main.exe -lmingw32 -lSDL2main -lSDL2
 Lance la nouvelle version :

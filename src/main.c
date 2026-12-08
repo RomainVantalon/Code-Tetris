@@ -1,6 +1,234 @@
-#include <stdio.h>
+/* ============================================================
+ *  Squelette universel d'un jeu SDL2
+ *  Init -> [ Evenements -> Mise a jour -> Affichage ] -> Nettoyage
+ * ============================================================ */
 
-int main(void) {
-    printf("test1\n");
+#include <SDL2/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+/* ---------- 1. CONSTANTES ---------- */
+#define WINDOW_TITLE "Tetris"
+#define WIDTH  1024
+#define HEIGHT 768
+#define CELL 30
+#define ROWS 20
+#define COLS 10
+
+/* ---------- 2. VARIABLES GLOBALES ---------- */
+SDL_Window   *window   = NULL;
+SDL_Renderer *renderer = NULL;
+int running = 1;         /* 1 = le jeu tourne, 0 = on quitte */
+int currentPiece;        //piece actuel (tombante)
+int NextPiece;           //Piece suivante(afficher à droite)
+int px = 3, py = 0;      /* position de la piece en cours */
+double fallTimer = 0;    /* temps accumule depuis la derniere descente */
+int grid[ROWS][COLS] = {0};   /* 0 = vide, 1 a 7 = numero de la piece posee */
+
+/* ICI : variables propres au jeu (grille, piece en cours, score...) */
+typedef struct { int x, y; } Point;
+Point pieceI[4] = { {0,0}, {1,0}, {2,0}, {3,0} };
+Point pieceO[4] = { {0,0}, {1,0}, {0,1}, {1,1} };
+Point pieceT[4] = { {1,0}, {0,1}, {1,1}, {2,1} };
+Point pieceS[4] = { {1,0}, {2,0}, {0,1}, {1,1} };
+Point pieceZ[4] = { {0,0}, {1,0}, {1,1}, {2,1} };
+Point pieceJ[4] = { {0,0}, {0,1}, {1,1}, {2,1} };
+Point pieceL[4] = { {2,0}, {0,1}, {1,1}, {2,1} };
+
+Point *shapes[8] = { NULL, pieceI, pieceL, pieceJ, pieceS, pieceZ, pieceT, pieceO };
+SDL_Color colors[8] = {
+    {  0,   0,   0, 255},   /* 0 : vide */
+    {  0, 255, 255, 255},   /* 1 : I */
+    {255, 140,   0, 255},   /* 2 : L */
+    {  0,  70, 255, 255},   /* 3 : J */
+    {  0, 220,   0, 255},   /* 4 : S */
+    {230,   0,   0, 255},   /* 5 : Z */
+    {200,   0, 200, 255},   /* 6 : T */
+    {255, 215,   0, 255}    /* 7 : O */
+};
+
+/* ---------- 3. INITIALISATION ---------- */
+/* Renvoie 1 si tout s'est bien passe, 0 sinon */
+int Init(void) {
+    srand((unsigned int)time(NULL));
+
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        printf("Erreur SDL_Init : %s\n", SDL_GetError());
+        return 0;
+    }
+
+    window = SDL_CreateWindow(WINDOW_TITLE,
+                              SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                              WIDTH, HEIGHT, SDL_WINDOW_SHOWN);
+    if (!window) {
+        printf("Erreur fenetre : %s\n", SDL_GetError());
+        return 0;
+    }
+
+    /* PRESENTVSYNC : l'affichage se cale sur l'ecran (~60 images/s) */
+    renderer = SDL_CreateRenderer(window, -1,
+                                  SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!renderer) {
+        printf("Erreur renderer : %s\n", SDL_GetError());
+        return 0;
+    }
+
+    /* ICI : initialiser l'etat du jeu (vider la grille, premiere piece...) */
+    currentPiece = rand() % 7 + 1; //premiere piece
+    NextPiece = rand() % 7 + 1; //piece suivante
+
+    return 1;
+}
+
+/* ---------- 4. EVENEMENTS (clavier, souris, fermeture) ---------- */
+void HandleEvents(void) {
+    SDL_Event event;
+
+    while (SDL_PollEvent(&event)) {
+        switch (event.type) {
+        case SDL_QUIT:                    /* clic sur la croix */
+            running = 0;
+            break;
+
+        case SDL_KEYDOWN:
+            switch (event.key.keysym.sym) {
+            case SDLK_ESCAPE:
+                running = 0;
+                break;
+            /* ICI : SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN... */
+            default:
+                break;
+            }
+            break;
+
+        default:
+            break;
+        }
+    }
+}
+
+int CanMove(Point shape[4], int x, int y) {
+    for (int i = 0; i < 4; i++) {
+        int c = x + shape[i].x;
+        int r = y + shape[i].y;
+        if (c < 0 || c >= COLS || r >= ROWS) return 0;   /* hors du plateau */
+        if (r >= 0 && grid[r][c] != 0)       return 0;   /* case occupee */
+    }
+    return 1;
+}
+
+void LockPiece(void) {
+    Point *shape = shapes[currentPiece];
+    for (int i = 0; i < 4; i++)
+        grid[py + shape[i].y][px + shape[i].x] = currentPiece;
+}
+
+void SpawnPiece(void) {
+    px = 3;
+    py = 0;
+    currentPiece = NextPiece;
+    NextPiece = rand() % 7 + 1;
+    if (!CanMove(shapes[currentPiece], px, py)) {
+        printf("Game over !\n");
+        running = 0;
+    }
+}
+
+/* ---------- 5. MISE A JOUR (logique du jeu) ---------- */
+/* dt = temps ecoule depuis l'image precedente, en secondes */
+void Update(double dt) {
+    fallTimer += dt;
+    if (fallTimer >= 0.5) {
+        fallTimer -= 0.5;
+        if (CanMove(shapes[currentPiece], px, py + 1)) {
+            py++;
+        } else {
+            LockPiece();
+            SpawnPiece();
+        }
+    }
+}
+/* ------- Different type de blocs --------*/
+
+void DrawBlock(int col, int row, Uint8 r, Uint8 g, Uint8 b) {
+    SDL_Rect rect = { col * CELL, row * CELL, CELL, CELL };
+    SDL_SetRenderDrawColor(renderer, r, g, b, 255);
+    SDL_RenderFillRect(renderer, &rect);
+    SDL_SetRenderDrawColor(renderer, r / 2, g / 2, b / 2, 255);
+    SDL_RenderDrawRect(renderer, &rect);
+}
+
+void DrawPiece(Point shape[4], int px, int py, Uint8 r, Uint8 g, Uint8 b) {
+    for (int i = 0; i < 4; i++)
+        DrawBlock(px + shape[i].x, py + shape[i].y, r, g, b);
+}
+
+
+/* ---------- 6. AFFICHAGE ---------- */
+void Render(void) {
+    /* 1) effacer l'ecran (fond noir) */
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+
+    /* 2) ICI : dessiner la grille, la piece, le score... */
+
+    /* contour du plateau */
+    SDL_Rect board = { 0, 0, COLS * CELL, ROWS * CELL };
+    SDL_SetRenderDrawColor(renderer, 80, 80, 80, 255);
+    SDL_RenderDrawRect(renderer, &board);
+
+    /* blocs deja poses */
+    for (int r = 0; r < ROWS; r++)
+        for (int c = 0; c < COLS; c++)
+            if (grid[r][c] != 0) {
+                SDL_Color col = colors[grid[r][c]];
+                DrawBlock(c, r, col.r, col.g, col.b);
+            }
+
+    switch (currentPiece) {
+    case 1: DrawPiece(pieceI, px, py, 0, 255, 255); break;
+    case 2: DrawPiece(pieceL, px, py, 255, 140,   0); break;
+    case 3: DrawPiece(pieceJ, px, py,   0,  70, 255); break;
+    case 4: DrawPiece(pieceS, px, py,   0, 220,   0); break;
+    case 5: DrawPiece(pieceZ, px, py, 230,   0,   0); break;
+    case 6: DrawPiece(pieceT, px, py, 200,   0, 200); break;
+    case 7: DrawPiece(pieceO, px, py, 255, 215,   0); break;
+    }
+
+    /* 3) afficher ce qui a ete dessine */
+    SDL_RenderPresent(renderer);
+}
+
+/* ---------- 7. NETTOYAGE ---------- */
+void Cleanup(void) {
+    if (renderer) SDL_DestroyRenderer(renderer);
+    if (window)   SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
+/* ---------- 8. PROGRAMME PRINCIPAL ---------- */
+int main(int argc, char *argv[]) {
+    (void)argc; (void)argv;
+
+    if (!Init()) {
+        Cleanup();
+        return 1;
+    }
+
+    Uint64 last = SDL_GetPerformanceCounter();
+
+    /* La boucle de jeu : le schema qui se repete dans tous les jeux */
+    while (running) {
+        Uint64 now = SDL_GetPerformanceCounter();
+        double dt  = (double)(now - last) / SDL_GetPerformanceFrequency();
+        last = now;
+
+        HandleEvents();   /* 1. lire ce que fait le joueur  */
+        Update(dt);       /* 2. faire evoluer le jeu         */
+        Render();         /* 3. dessiner le resultat         */
+    }
+
+    Cleanup();
     return 0;
 }
