@@ -15,6 +15,7 @@
 #define CELL 30
 #define ROWS 20
 #define COLS 10
+#define BOARD_X 350
 
 /* ---------- 2. VARIABLES GLOBALES ---------- */
 SDL_Window   *window   = NULL;
@@ -47,6 +48,14 @@ SDL_Color colors[8] = {
     {200,   0, 200, 255},   /* 6 : T */
     {255, 215,   0, 255}    /* 7 : O */
 };
+
+int SpawnX(int id) {
+    int maxX = 0;
+    for (int i = 0; i < 4; i++)
+        if (shapes[id][i].x > maxX) maxX = shapes[id][i].x;
+    int width = maxX + 1;
+    return (COLS - width) / 2;
+}
 
 /* ---------- 3. INITIALISATION ---------- */
 /* Renvoie 1 si tout s'est bien passe, 0 sinon */
@@ -82,32 +91,6 @@ int Init(void) {
 }
 
 /* ---------- 4. EVENEMENTS (clavier, souris, fermeture) ---------- */
-void HandleEvents(void) {
-    SDL_Event event;
-
-    while (SDL_PollEvent(&event)) {
-        switch (event.type) {
-        case SDL_QUIT:                    /* clic sur la croix */
-            running = 0;
-            break;
-
-        case SDL_KEYDOWN:
-            switch (event.key.keysym.sym) {
-            case SDLK_ESCAPE:
-                running = 0;
-                break;
-            /* ICI : SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN... */
-            default:
-                break;
-            }
-            break;
-
-        default:
-            break;
-        }
-    }
-}
-
 int CanMove(Point shape[4], int x, int y) {
     for (int i = 0; i < 4; i++) {
         int c = x + shape[i].x;
@@ -125,15 +108,67 @@ void LockPiece(void) {
 }
 
 void SpawnPiece(void) {
-    px = 3;
-    py = 0;
     currentPiece = NextPiece;
     NextPiece = rand() % 7 + 1;
+    px = SpawnX(currentPiece);
+    py = 0;
     if (!CanMove(shapes[currentPiece], px, py)) {
         printf("Game over !\n");
         running = 0;
     }
 }
+
+void HandleEvents(void) {
+    SDL_Event event;
+
+    while (SDL_PollEvent(&event)) {
+        switch (event.type) {
+        case SDL_QUIT:                    /* clic sur la croix */
+            running = 0;
+            break;
+
+        case SDL_KEYDOWN:
+            switch (event.key.keysym.sym) {
+            case SDLK_ESCAPE:
+                running = 0;
+                break;
+            /* ICI : SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN... */
+        case SDLK_LEFT:
+            if (CanMove(shapes[currentPiece], px - 1, py)) {
+                px--;
+            }
+            printf("Fleche gauche\n");
+            break;
+        case SDLK_RIGHT:
+            if (CanMove(shapes[currentPiece], px + 1, py)) {
+                px++;
+            }
+            printf("Fleche droite\n");
+            break;
+        case SDLK_UP:
+            printf("Fleche haut\n");
+            break;
+        case SDLK_DOWN:
+            if (CanMove(shapes[currentPiece], px, py + 1)) {
+                py++;
+            } else {
+                LockPiece();
+                SpawnPiece();
+            }
+            printf("Fleche bas\n");
+            break;
+            default:
+                break;
+            }
+            break;
+
+        default:
+            break;
+        }
+    }
+}
+
+
 
 /* ---------- 5. MISE A JOUR (logique du jeu) ---------- */
 /* dt = temps ecoule depuis l'image precedente, en secondes */
@@ -152,7 +187,7 @@ void Update(double dt) {
 /* ------- Different type de blocs --------*/
 
 void DrawBlock(int col, int row, Uint8 r, Uint8 g, Uint8 b) {
-    SDL_Rect rect = { col * CELL, row * CELL, CELL, CELL };
+    SDL_Rect rect = { BOARD_X + col * CELL, row * CELL, CELL, CELL };
     SDL_SetRenderDrawColor(renderer, r, g, b, 255);
     SDL_RenderFillRect(renderer, &rect);
     SDL_SetRenderDrawColor(renderer, r / 2, g / 2, b / 2, 255);
@@ -174,7 +209,7 @@ void Render(void) {
     /* 2) ICI : dessiner la grille, la piece, le score... */
 
     /* contour du plateau */
-    SDL_Rect board = { 0, 0, COLS * CELL, ROWS * CELL };
+    SDL_Rect board = { BOARD_X, 0, COLS * CELL, ROWS * CELL };
     SDL_SetRenderDrawColor(renderer, 80, 80, 80, 255);
     SDL_RenderDrawRect(renderer, &board);
 
