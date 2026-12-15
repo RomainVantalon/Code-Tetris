@@ -124,11 +124,28 @@ int CanTurn(Point shape[4], int x, int y) {
     RotateShape(shape, tmp);
     return CanMove(tmp, x, y);
 }
+void ClearLines(void) {
+    for (int r = ROWS - 1; r >= 0; r--) {
+        int full = 1;
+        for (int c = 0; c < COLS; c++)
+            if (grid[r][c] == 0) { full = 0; break; }
 
+        if (full) {
+            for (int rr = r; rr > 0; rr--)
+                for (int c = 0; c < COLS; c++)
+                    grid[rr][c] = grid[rr - 1][c];
+            for (int c = 0; c < COLS; c++)
+                grid[0][c] = 0;
+            r++;
+        }
+    }
+}
 void LockPiece(void) {
     Point *shape = shapes[currentPiece];
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 4; i++){
         grid[py + shape[i].y][px + shape[i].x] = currentPiece;
+    }
+    ClearLines();
 }
 
 void SpawnPiece(void) {
