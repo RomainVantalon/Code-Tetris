@@ -37,6 +37,9 @@ double moveDelay = DAS; /* delai a attendre avant le prochain deplacement */
 int heldDir = 0;        /* -1 = gauche maintenue, 1 = droite, 0 = aucune */
 double softTimer = 0;   /* temps ecoule depuis la derniere case de descente rapide */
 int softHeld = 0;       /* 1 = fleche bas maintenue (deja prise en compte) */
+enum { STATE_START, STATE_PLAY, STATE_GAMEOVER };
+int state = STATE_START;   /* le jeu commence en attente */
+int menuChoice = 0;        /* 0 = rejouer, 1 = quitter */
 int grid[ROWS][COLS] = {0};   /* 0 = vide, 1 a 7 = numero de la piece posee */
 
 /* ICI : variables propres au jeu (grille, piece en cours, score...) */
@@ -70,6 +73,22 @@ int SpawnX(int id) {
     return (COLS - width) / 2;
 }
 
+void ResetGame(void) {
+    memset(grid, 0, sizeof(grid));
+    for (int i = 1; i <= 7; i++)
+        memcpy(shapes[i], models[i], sizeof(Point) * 4);
+    level = 1;
+    linesCleared = 0;
+    fallTimer = 0;
+    moveTimer = 0;
+    moveDelay = DAS;
+    heldDir = 0;
+    currentPiece = rand() % 7 + 1;
+    NextPiece = rand() % 7 + 1;
+    px = SpawnX(currentPiece);
+    py = 0;
+}
+
 /* ---------- 3. INITIALISATION ---------- */
 /* Renvoie 1 si tout s'est bien passe, 0 sinon */
 int Init(void) {
@@ -97,11 +116,11 @@ int Init(void) {
     }
 
     /* ICI : initialiser l'etat du jeu (vider la grille, premiere piece...) */
-    currentPiece = rand() % 7 + 1; //premiere piece
-    NextPiece = rand() % 7 + 1; //piece suivante
     for (int i = 1; i <= 7; i++){
         memcpy(models[i], shapes[i], sizeof(Point) * 4);
     }
+    ResetGame();
+    SDL_SetWindowTitle(window, "Tetris - Entree pour jouer");
         return 1;
 }
 
@@ -171,7 +190,9 @@ void SpawnPiece(void) {
     py = 0;
     if (!CanMove(shapes[currentPiece], px, py)) {
         printf("Game over !\n");
-        running = 0;
+        state = STATE_GAMEOVER;
+        menuChoice = 0;
+        SDL_SetWindowTitle(window, "Game over - haut/bas puis Entree");
     }
 }
 
@@ -185,6 +206,33 @@ void HandleEvents(void) {
             break;
 
         case SDL_KEYDOWN:
+            if (state == STATE_START) {
+                if (event.key.keysym.sym == SDLK_RETURN) {
+                    state = STATE_PLAY;
+                    SDL_SetWindowTitle(window, WINDOW_TITLE);
+                } else if (event.key.keysym.sym == SDLK_ESCAPE) {
+                    running = 0;
+                }
+                break;
+            }
+            if (state == STATE_GAMEOVER) {
+                switch (event.key.keysym.sym) {
+                case SDLK_UP:   menuChoice = 0; break;
+                case SDLK_DOWN: menuChoice = 1; break;
+                case SDLK_RETURN:
+                    if (menuChoice == 0) {
+                        ResetGame();
+                        state = STATE_PLAY;
+                        SDL_SetWindowTitle(window, WINDOW_TITLE);
+                    } else {
+                        running = 0;
+                    }
+                    break;
+                case SDLK_ESCAPE: running = 0; break;
+                default: break;
+                }
+                break;
+            }
             switch (event.key.keysym.sym) {
             case SDLK_ESCAPE:
                 running = 0;
@@ -232,6 +280,7 @@ double FallDelay(void) {
 
 /* dt = temps ecoule depuis l'image precedente, en secondes */
 void Update(double dt) {
+    if (state != STATE_PLAY) return;
     const Uint8 *keys = SDL_GetKeyboardState(NULL);
     int dir = 0;
     if (keys[SDL_SCANCODE_LEFT])  dir -= 1;
@@ -332,6 +381,20 @@ void Render(void) {
     case 5: DrawPiece(pieceZ, px, py, 230,   0,   0); break;
     case 6: DrawPiece(pieceT, px, py, 200,   0, 200); break;
     case 7: DrawPiece(pieceO, px, py, 255, 215,   0); break;
+    }
+
+    if (state == STATE_GAMEOVER) {
+        SDL_Rect replay = { BOARD_X + 20, 250, 260, 60 };
+        SDL_Rect quit   = { BOARD_X + 20, 340, 260, 60 };
+
+        SDL_SetRenderDrawColor(renderer, 0, menuChoice == 0 ? 200 : 80, 0, 255);
+        SDL_RenderFillRect(renderer, &replay);
+        SDL_SetRenderDrawColor(renderer, menuChoice == 1 ? 200 : 80, 0, 0, 255);
+        SDL_RenderFillRect(renderer, &quit);
+
+        SDL_Rect sel = (menuChoice == 0) ? replay : quit;
+        SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+        SDL_RenderDrawRect(renderer, &sel);
     }
 
     /* 3) afficher ce qui a ete dessine */
