@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <string.h>
 
 /* ---------- 1. CONSTANTES ---------- */
 #define WINDOW_TITLE "Tetris"
@@ -48,6 +49,7 @@ SDL_Color colors[8] = {
     {200,   0, 200, 255},   /* 6 : T */
     {255, 215,   0, 255}    /* 7 : O */
 };
+Point models[8][4];   /* copie intacte des 7 pieces, ne tourne jamais */
 
 int SpawnX(int id) {
     int maxX = 0;
@@ -86,8 +88,10 @@ int Init(void) {
     /* ICI : initialiser l'etat du jeu (vider la grille, premiere piece...) */
     currentPiece = rand() % 7 + 1; //premiere piece
     NextPiece = rand() % 7 + 1; //piece suivante
-
-    return 1;
+    for (int i = 1; i <= 7; i++){
+        memcpy(models[i], shapes[i], sizeof(Point) * 4);
+    }
+        return 1;
 }
 
 /* ---------- 4. EVENEMENTS (clavier, souris, fermeture) ---------- */
@@ -100,6 +104,26 @@ int CanMove(Point shape[4], int x, int y) {
     }
     return 1;
 }
+int PieceSize(Point shape[4]) {
+    int m = 0;
+    for (int i = 0; i < 4; i++) {
+        if (shape[i].x > m) m = shape[i].x;
+        if (shape[i].y > m) m = shape[i].y;
+    }
+    return m + 1;
+}
+void RotateShape(Point src[4], Point dst[4]) {
+    int n = PieceSize(src);
+    for (int i = 0; i < 4; i++) {
+        dst[i].x = (n - 1) - src[i].y;
+        dst[i].y = src[i].x;
+    }
+}
+int CanTurn(Point shape[4], int x, int y) {
+    Point tmp[4];
+    RotateShape(shape, tmp);
+    return CanMove(tmp, x, y);
+}
 
 void LockPiece(void) {
     Point *shape = shapes[currentPiece];
@@ -109,6 +133,7 @@ void LockPiece(void) {
 
 void SpawnPiece(void) {
     currentPiece = NextPiece;
+    memcpy(shapes[currentPiece], models[currentPiece], sizeof(Point) * 4);
     NextPiece = rand() % 7 + 1;
     px = SpawnX(currentPiece);
     py = 0;
@@ -146,6 +171,11 @@ void HandleEvents(void) {
             printf("Fleche droite\n");
             break;
         case SDLK_UP:
+        if (CanTurn(shapes[currentPiece], px, py)) {
+            Point tmp[4];
+            RotateShape(shapes[currentPiece], tmp);
+            memcpy(shapes[currentPiece], tmp, sizeof(Point) * 4);
+        }
             printf("Fleche haut\n");
             break;
         case SDLK_DOWN:
