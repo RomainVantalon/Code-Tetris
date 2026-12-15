@@ -9,6 +9,7 @@
 #include <time.h>
 #include <string.h>
 #include <math.h>
+#include <SDL2/SDL_ttf.h>
 
 /* ---------- 1. CONSTANTES ---------- */
 #define WINDOW_TITLE "Tetris"
@@ -18,28 +19,29 @@
 #define ROWS 20
 #define COLS 10
 #define BOARD_X 350
-#define DAS 0.15   /* attente avant que la repetition demarre (secondes) */
-#define ARR 0.04   /* temps entre deux deplacements pendant la repetition */
-#define SOFT 0.04  /* temps entre deux cases pendant la descente rapide (secondes) */
+#define DAS  0.15   /* attente avant que la repetition demarre (secondes) */
+#define ARR  0.04   /* temps entre deux deplacements pendant la repetition */
+#define SOFT 0.04   /* temps entre deux cases pendant la descente rapide (secondes) */
 
 /* ---------- 2. VARIABLES GLOBALES ---------- */
 SDL_Window   *window   = NULL;
 SDL_Renderer *renderer = NULL;
+TTF_Font     *font     = NULL;
 int running = 1;         /* 1 = le jeu tourne, 0 = on quitte */
 int currentPiece;        //piece actuel (tombante)
 int NextPiece;           //Piece suivante(afficher à droite)
 int px = 3, py = 0;      /* position de la piece en cours */
 double fallTimer = 0;    /* temps accumule depuis la derniere descente */
-int level = 1;          /* niveau actuel */
-int linesCleared = 0;   /* nombre total de lignes effacees */
-double moveTimer = 0;   /* temps ecoule depuis le dernier deplacement lateral */
-double moveDelay = DAS; /* delai a attendre avant le prochain deplacement */
-int heldDir = 0;        /* -1 = gauche maintenue, 1 = droite, 0 = aucune */
-double softTimer = 0;   /* temps ecoule depuis la derniere case de descente rapide */
-int softHeld = 0;       /* 1 = fleche bas maintenue (deja prise en compte) */
+int level = 1;           /* niveau actuel */
+int linesCleared = 0;    /* nombre total de lignes effacees */
+double moveTimer = 0;    /* temps ecoule depuis le dernier deplacement lateral */
+double moveDelay = DAS;  /* delai a attendre avant le prochain deplacement */
+int heldDir = 0;         /* -1 = gauche maintenue, 1 = droite, 0 = aucune */
+double softTimer = 0;    /* temps ecoule depuis la derniere case de descente rapide */
+int softHeld = 0;        /* 1 = fleche bas maintenue (deja prise en compte) */
 enum { STATE_START, STATE_PLAY, STATE_GAMEOVER };
-int state = STATE_START;   /* le jeu commence en attente */
-int menuChoice = 0;        /* 0 = rejouer, 1 = quitter */
+int state = STATE_START;  /* le jeu commence en attente */
+int menuChoice = 0;       /* 0 = rejouer, 1 = quitter */
 int grid[ROWS][COLS] = {0};   /* 0 = vide, 1 a 7 = numero de la piece posee */
 
 /* ICI : variables propres au jeu (grille, piece en cours, score...) */
@@ -63,6 +65,7 @@ SDL_Color colors[8] = {
     {200,   0, 200, 255},   /* 6 : T */
     {255, 215,   0, 255}    /* 7 : O */
 };
+
 Point models[8][4];   /* copie intacte des 7 pieces, ne tourne jamais */
 
 int SpawnX(int id) {
@@ -115,13 +118,24 @@ int Init(void) {
         return 0;
     }
 
+    if (TTF_Init() != 0) {
+        printf("Erreur TTF_Init : %s\n", TTF_GetError());
+        return 0;
+    }
+    font = TTF_OpenFont("C:/Windows/Fonts/arial.ttf", 28);
+    if (!font) {
+        printf("Erreur police : %s\n", TTF_GetError());
+        return 0;
+    }
+
     /* ICI : initialiser l'etat du jeu (vider la grille, premiere piece...) */
     for (int i = 1; i <= 7; i++){
         memcpy(models[i], shapes[i], sizeof(Point) * 4);
     }
     ResetGame();
     SDL_SetWindowTitle(window, "Tetris - Entree pour jouer");
-        return 1;
+
+    return 1;
 }
 
 /* ---------- 4. EVENEMENTS (clavier, souris, fermeture) ---------- */
@@ -134,6 +148,7 @@ int CanMove(Point shape[4], int x, int y) {
     }
     return 1;
 }
+
 int PieceSize(Point shape[4]) {
     int m = 0;
     for (int i = 0; i < 4; i++) {
@@ -142,6 +157,7 @@ int PieceSize(Point shape[4]) {
     }
     return m + 1;
 }
+
 void RotateShape(Point src[4], Point dst[4]) {
     int n = PieceSize(src);
     for (int i = 0; i < 4; i++) {
@@ -149,17 +165,18 @@ void RotateShape(Point src[4], Point dst[4]) {
         dst[i].y = src[i].x;
     }
 }
+
 int CanTurn(Point shape[4], int x, int y) {
     Point tmp[4];
     RotateShape(shape, tmp);
     return CanMove(tmp, x, y);
 }
+
 void ClearLines(void) {
     for (int r = ROWS - 1; r >= 0; r--) {
         int full = 1;
         for (int c = 0; c < COLS; c++)
             if (grid[r][c] == 0) { full = 0; break; }
-
         if (full) {
             for (int rr = r; rr > 0; rr--)
                 for (int c = 0; c < COLS; c++)
@@ -174,6 +191,7 @@ void ClearLines(void) {
         }
     }
 }
+
 void LockPiece(void) {
     Point *shape = shapes[currentPiece];
     for (int i = 0; i < 4; i++){
@@ -238,23 +256,23 @@ void HandleEvents(void) {
                 running = 0;
                 break;
             /* ICI : SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN... */
-        case SDLK_UP:
-        if (CanTurn(shapes[currentPiece], px, py)) {
-            Point tmp[4];
-            RotateShape(shapes[currentPiece], tmp);
-            memcpy(shapes[currentPiece], tmp, sizeof(Point) * 4);
-        }
-            printf("Fleche haut\n");
-            break;
-        case SDLK_SPACE:
-        if (event.key.repeat == 0) {
-            while (CanMove(shapes[currentPiece], px, py + 1)) {
-                py++;
-            }
-            LockPiece();
-            SpawnPiece();
-        }
-        break;
+            case SDLK_UP:
+                if (CanTurn(shapes[currentPiece], px, py)) {
+                    Point tmp[4];
+                    RotateShape(shapes[currentPiece], tmp);
+                    memcpy(shapes[currentPiece], tmp, sizeof(Point) * 4);
+                }
+                printf("Fleche haut\n");
+                break;
+            case SDLK_SPACE:
+                if (event.key.repeat == 0) {
+                    while (CanMove(shapes[currentPiece], px, py + 1)) {
+                        py++;
+                    }
+                    LockPiece();
+                    SpawnPiece();
+                }
+                break;
             default:
                 break;
             }
@@ -281,39 +299,40 @@ double FallDelay(void) {
 /* dt = temps ecoule depuis l'image precedente, en secondes */
 void Update(double dt) {
     if (state != STATE_PLAY) return;
+
     const Uint8 *keys = SDL_GetKeyboardState(NULL);
     int dir = 0;
     if (keys[SDL_SCANCODE_LEFT])  dir -= 1;
     if (keys[SDL_SCANCODE_RIGHT]) dir += 1;
 
     if (dir == 0) {
-        heldDir = 0;                       /* plus de touche : on remet a zero */
+        heldDir = 0;                 /* plus de touche : on remet a zero */
     } else if (dir != heldDir) {
-        heldDir = dir;                     /* nouvel appui */
+        heldDir = dir;               /* nouvel appui */
         moveTimer = 0;
         moveDelay = DAS;
-        MoveSide(dir);                     /* le premier pas est immediat */
+        MoveSide(dir);               /* le premier pas est immediat */
     } else {
-        moveTimer += dt;                   /* touche maintenue */
+        moveTimer += dt;             /* touche maintenue */
         if (moveTimer >= moveDelay) {
             moveTimer -= moveDelay;
-            moveDelay = ARR;               /* apres le premier delai, on repete vite */
+            moveDelay = ARR;         /* apres le premier delai, on repete vite */
             MoveSide(dir);
         }
     }
 
     if (!keys[SDL_SCANCODE_DOWN]) {
-        softHeld = 0;                      /* touche relachee */
+        softHeld = 0;                /* touche relachee */
     } else {
         if (!softHeld) {
-            softHeld = 1;                  /* nouvel appui */
-            softTimer = SOFT;              /* le premier pas est immediat */
+            softHeld = 1;            /* nouvel appui */
+            softTimer = SOFT;        /* le premier pas est immediat */
         } else {
-            softTimer += dt;               /* touche maintenue */
+            softTimer += dt;         /* touche maintenue */
         }
         if (softTimer >= SOFT) {
             softTimer -= SOFT;
-            fallTimer = 0;                 /* evite un double pas avec la chute normale */
+            fallTimer = 0;           /* evite un double pas avec la chute normale */
             if (CanMove(shapes[currentPiece], px, py + 1)) {
                 py++;
             } else {
@@ -334,7 +353,6 @@ void Update(double dt) {
             SpawnPiece();
         }
     }
-
 }
 /* ------- Different type de blocs --------*/
 
@@ -349,6 +367,22 @@ void DrawBlock(int col, int row, Uint8 r, Uint8 g, Uint8 b) {
 void DrawPiece(Point shape[4], int px, int py, Uint8 r, Uint8 g, Uint8 b) {
     for (int i = 0; i < 4; i++)
         DrawBlock(px + shape[i].x, py + shape[i].y, r, g, b);
+}
+
+/* ------- Texte centre dans un rectangle --------*/
+void DrawTextCentered(const char *text, SDL_Rect box) {
+    SDL_Color white = { 255, 255, 255, 255 };
+    SDL_Surface *surf = TTF_RenderUTF8_Blended(font, text, white);
+    if (!surf) return;
+    SDL_Texture *tex = SDL_CreateTextureFromSurface(renderer, surf);
+    SDL_Rect dst = { box.x + (box.w - surf->w) / 2,
+                     box.y + (box.h - surf->h) / 2,
+                     surf->w, surf->h };
+    SDL_FreeSurface(surf);
+    if (tex) {
+        SDL_RenderCopy(renderer, tex, NULL, &dst);
+        SDL_DestroyTexture(tex);
+    }
 }
 
 
@@ -386,15 +420,15 @@ void Render(void) {
     if (state == STATE_GAMEOVER) {
         SDL_Rect replay = { BOARD_X + 20, 250, 260, 60 };
         SDL_Rect quit   = { BOARD_X + 20, 340, 260, 60 };
-
         SDL_SetRenderDrawColor(renderer, 0, menuChoice == 0 ? 200 : 80, 0, 255);
         SDL_RenderFillRect(renderer, &replay);
         SDL_SetRenderDrawColor(renderer, menuChoice == 1 ? 200 : 80, 0, 0, 255);
         SDL_RenderFillRect(renderer, &quit);
-
         SDL_Rect sel = (menuChoice == 0) ? replay : quit;
         SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
         SDL_RenderDrawRect(renderer, &sel);
+        DrawTextCentered("Rejouer", replay);
+        DrawTextCentered("Quitter", quit);
     }
 
     /* 3) afficher ce qui a ete dessine */
@@ -403,6 +437,8 @@ void Render(void) {
 
 /* ---------- 7. NETTOYAGE ---------- */
 void Cleanup(void) {
+    if (font)     TTF_CloseFont(font);
+    TTF_Quit();
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window)   SDL_DestroyWindow(window);
     SDL_Quit();
