@@ -17,6 +17,8 @@
 #define ROWS 20
 #define COLS 10
 #define BOARD_X 350
+#define DAS 0.15   /* attente avant que la repetition demarre (secondes) */
+#define ARR 0.04   /* temps entre deux deplacements pendant la repetition */
 
 /* ---------- 2. VARIABLES GLOBALES ---------- */
 SDL_Window   *window   = NULL;
@@ -26,6 +28,9 @@ int currentPiece;        //piece actuel (tombante)
 int NextPiece;           //Piece suivante(afficher à droite)
 int px = 3, py = 0;      /* position de la piece en cours */
 double fallTimer = 0;    /* temps accumule depuis la derniere descente */
+double moveTimer = 0;   /* temps ecoule depuis le dernier deplacement lateral */
+double moveDelay = DAS; /* delai a attendre avant le prochain deplacement */
+int heldDir = 0;        /* -1 = gauche maintenue, 1 = droite, 0 = aucune */
 int grid[ROWS][COLS] = {0};   /* 0 = vide, 1 a 7 = numero de la piece posee */
 
 /* ICI : variables propres au jeu (grille, piece en cours, score...) */
@@ -175,18 +180,6 @@ void HandleEvents(void) {
                 running = 0;
                 break;
             /* ICI : SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN... */
-        case SDLK_LEFT:
-            if (CanMove(shapes[currentPiece], px - 1, py)) {
-                px--;
-            }
-            printf("Fleche gauche\n");
-            break;
-        case SDLK_RIGHT:
-            if (CanMove(shapes[currentPiece], px + 1, py)) {
-                px++;
-            }
-            printf("Fleche droite\n");
-            break;
         case SDLK_UP:
         if (CanTurn(shapes[currentPiece], px, py)) {
             Point tmp[4];
@@ -204,6 +197,15 @@ void HandleEvents(void) {
             }
             printf("Fleche bas\n");
             break;
+        case SDLK_SPACE:
+        if (event.key.repeat == 0) {
+            while (CanMove(shapes[currentPiece], px, py + 1)) {
+                py++;
+            }
+            LockPiece();
+            SpawnPiece();
+        }
+        break;
             default:
                 break;
             }
@@ -218,8 +220,34 @@ void HandleEvents(void) {
 
 
 /* ---------- 5. MISE A JOUR (logique du jeu) ---------- */
+void MoveSide(int dir) {
+    if (CanMove(shapes[currentPiece], px + dir, py))
+        px += dir;
+}
+
 /* dt = temps ecoule depuis l'image precedente, en secondes */
 void Update(double dt) {
+    const Uint8 *keys = SDL_GetKeyboardState(NULL);
+    int dir = 0;
+    if (keys[SDL_SCANCODE_LEFT])  dir -= 1;
+    if (keys[SDL_SCANCODE_RIGHT]) dir += 1;
+
+    if (dir == 0) {
+        heldDir = 0;                       /* plus de touche : on remet a zero */
+    } else if (dir != heldDir) {
+        heldDir = dir;                     /* nouvel appui */
+        moveTimer = 0;
+        moveDelay = DAS;
+        MoveSide(dir);                     /* le premier pas est immediat */
+    } else {
+        moveTimer += dt;                   /* touche maintenue */
+        if (moveTimer >= moveDelay) {
+            moveTimer -= moveDelay;
+            moveDelay = ARR;               /* apres le premier delai, on repete vite */
+            MoveSide(dir);
+        }
+    }
+
     fallTimer += dt;
     if (fallTimer >= 0.5) {
         fallTimer -= 0.5;
@@ -230,6 +258,7 @@ void Update(double dt) {
             SpawnPiece();
         }
     }
+
 }
 /* ------- Different type de blocs --------*/
 
