@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include <string.h>
+#include <math.h>
 
 /* ---------- 1. CONSTANTES ---------- */
 #define WINDOW_TITLE "Tetris"
@@ -19,6 +20,7 @@
 #define BOARD_X 350
 #define DAS 0.15   /* attente avant que la repetition demarre (secondes) */
 #define ARR 0.04   /* temps entre deux deplacements pendant la repetition */
+#define SOFT 0.04  /* temps entre deux cases pendant la descente rapide (secondes) */
 
 /* ---------- 2. VARIABLES GLOBALES ---------- */
 SDL_Window   *window   = NULL;
@@ -28,9 +30,13 @@ int currentPiece;        //piece actuel (tombante)
 int NextPiece;           //Piece suivante(afficher à droite)
 int px = 3, py = 0;      /* position de la piece en cours */
 double fallTimer = 0;    /* temps accumule depuis la derniere descente */
+int level = 1;          /* niveau actuel */
+int linesCleared = 0;   /* nombre total de lignes effacees */
 double moveTimer = 0;   /* temps ecoule depuis le dernier deplacement lateral */
 double moveDelay = DAS; /* delai a attendre avant le prochain deplacement */
 int heldDir = 0;        /* -1 = gauche maintenue, 1 = droite, 0 = aucune */
+double softTimer = 0;   /* temps ecoule depuis la derniere case de descente rapide */
+int softHeld = 0;       /* 1 = fleche bas maintenue (deja prise en compte) */
 int grid[ROWS][COLS] = {0};   /* 0 = vide, 1 a 7 = numero de la piece posee */
 
 /* ICI : variables propres au jeu (grille, piece en cours, score...) */
@@ -141,6 +147,10 @@ void ClearLines(void) {
                     grid[rr][c] = grid[rr - 1][c];
             for (int c = 0; c < COLS; c++)
                 grid[0][c] = 0;
+            linesCleared++;
+            level = linesCleared / 10 + 1;
+            if (level > 10) level = 10;
+            printf("Lignes : %d  Niveau : %d\n", linesCleared, level);
             r++;
         }
     }
@@ -188,15 +198,6 @@ void HandleEvents(void) {
         }
             printf("Fleche haut\n");
             break;
-        case SDLK_DOWN:
-            if (CanMove(shapes[currentPiece], px, py + 1)) {
-                py++;
-            } else {
-                LockPiece();
-                SpawnPiece();
-            }
-            printf("Fleche bas\n");
-            break;
         case SDLK_SPACE:
         if (event.key.repeat == 0) {
             while (CanMove(shapes[currentPiece], px, py + 1)) {
@@ -225,6 +226,10 @@ void MoveSide(int dir) {
         px += dir;
 }
 
+double FallDelay(void) {
+    return pow(0.8 - (level - 1) * 0.007, level - 1);
+}
+
 /* dt = temps ecoule depuis l'image precedente, en secondes */
 void Update(double dt) {
     const Uint8 *keys = SDL_GetKeyboardState(NULL);
@@ -248,9 +253,31 @@ void Update(double dt) {
         }
     }
 
+    if (!keys[SDL_SCANCODE_DOWN]) {
+        softHeld = 0;                      /* touche relachee */
+    } else {
+        if (!softHeld) {
+            softHeld = 1;                  /* nouvel appui */
+            softTimer = SOFT;              /* le premier pas est immediat */
+        } else {
+            softTimer += dt;               /* touche maintenue */
+        }
+        if (softTimer >= SOFT) {
+            softTimer -= SOFT;
+            fallTimer = 0;                 /* evite un double pas avec la chute normale */
+            if (CanMove(shapes[currentPiece], px, py + 1)) {
+                py++;
+            } else {
+                LockPiece();
+                SpawnPiece();
+            }
+        }
+    }
+
     fallTimer += dt;
-    if (fallTimer >= 0.5) {
-        fallTimer -= 0.5;
+    double delay = FallDelay();
+    if (fallTimer >= delay) {
+        fallTimer -= delay;
         if (CanMove(shapes[currentPiece], px, py + 1)) {
             py++;
         } else {
